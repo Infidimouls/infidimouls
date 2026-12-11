@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Авторизация</title>
+  <link rel="stylesheet" href="style.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+</head>
+<body>
+
+  <!-- ЭКРАН 1: ВХОД -->
+  <main class="auth-container" id="loginView" hidden>
+    <div class="auth-box">
+      <div class="brand">
+        <div class="brand-icon">✦</div>
+        <h1>Вход в систему</h1>
+        <p>Используйте свой аккаунт для продолжения</p>
+      </div>
+
+      <form class="auth-form" id="emailForm" novalidate>
+        <div class="form-group">
+          <label>Электронная почта</label>
+          <input type="email" id="emailInput" placeholder="name@example.com" required />
+        </div>
+        <div class="form-group">
+          <label>Пароль</label>
+          <input type="password" id="passwordInput" placeholder="••••••••" required minlength="6" />
+        </div>
+        
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary" id="loginBtn">Войти</button>
+          <button type="button" class="btn btn-outline" id="registerBtn">Создать аккаунт</button>
+        </div>
+        <button type="button" class="text-link" id="resetBtn">Забыли пароль?</button>
+      </form>
+
+      <div class="separator"><span>или войдите через</span></div>
+
+      <div class="social-login">
+        <button class="social-btn" data-provider="Google">Google</button>
+        <button class="social-btn" data-provider="Apple">Apple</button>
+        <button class="social-btn" data-provider="GitHub">GitHub</button>
+      </div>
+
+      <p class="terms">Продолжая, вы соглашаетесь с нашими Условиями и Политикой конфиденциальности.</p>
+    </div>
+  </main>
+
+  <!-- ЭКРАН 2: ПРОФИЛЬ -->
+  <main class="auth-container" id="profileView" hidden>
+    <div class="auth-box profile-box">
+      <div class="avatar-area">
+        <img id="userPhoto" class="user-img" alt="" hidden />
+        <div id="avatarLetter" class="user-initial" hidden></div>
+      </div>
+
+      <div class="user-info">
+        <h2 id="userName">Имя Пользователя</h2>
+        <p class="user-email" id="userEmail">email@example.com</p>
+        <span class="user-role" id="userProvider">Способ входа</span>
+      </div>
+
+      <div class="details-table">
+        <div class="detail-row">
+          <span class="detail-name">ID пользователя</span>
+          <span class="detail-data" id="userUid">—</span>
+        </div>
+        <div class="detail-row">
+          <span class="detail-name">Статус Email</span>
+          <span class="detail-data" id="userVerified">—</span>
+        </div>
+        <div class="detail-row">
+          <span class="detail-name">Дата регистрации</span>
+          <span class="detail-data" id="userCreated">—</span>
+        </div>
+        <div class="detail-row">
+          <span class="detail-name">Последний вход</span>
+          <span class="detail-data" id="userLastLogin">—</span>
+        </div>
+      </div>
+
+      <button class="btn btn-danger" id="logoutBtn">Выйти из аккаунта</button>
+    </div>
+  </main>
+
+  <div class="loading" id="loading"><div class="spinner"></div></div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import {
+      getAuth, signInWithPopup, GoogleAuthProvider, GithubAuthProvider,
+      OAuthProvider, onAuthStateChanged, signInWithEmailAndPassword,
+      createUserWithEmailAndPassword, sendPasswordResetEmail, updateProfile, signOut
+    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+
+    // 🔥 ВАШИ ДАННЫЕ FIREBASE
+    const firebaseConfig = {
+      apiKey: "AIzaSyDkXvxOFftvIeBRN1E-c9M8cmdEYiAdc6g",
+      authDomain: "slava-93816.firebaseapp.com",
+      projectId: "slava-93816",
+      storageBucket: "slava-93816.firebasestorage.app",
+      messagingSenderId: "977143044380",
+      appId: "1:977143044380:web:20aff316da369d8ab5c2d9",
+      measurementId: "G-3GHWX0BMTJ"
+    };
+
+    const app  = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const $ = (id) => document.getElementById(id);
+
+    function showToast(msg, type = 'info') {
+      const t = document.createElement('div');
+      t.className = 'toast ' + type;
+      t.textContent = msg;
+      document.body.appendChild(t);
+      setTimeout(() => t.classList.add('show'), 10);
+      setTimeout(() => { t.classList.remove('show'); setTimeout(() => t.remove(), 300); }, 3000);
+    }
+
+    function showScreen(user) {
+      $('loading').style.display = 'none';
+      if (user) {
+        $('userName').textContent = user.displayName || 'Пользователь';
+        $('userEmail').textContent = user.email || '—';
+        
+        if (user.photoURL) {
+          $('userPhoto').src = user.photoURL;
+          $('userPhoto').hidden = false;
+          $('avatarLetter').hidden = true;
+        } else {
+          $('avatarLetter').textContent = (user.displayName || user.email || 'U').charAt(0).toUpperCase();
+          $('avatarLetter').hidden = false;
+          $('userPhoto').hidden = true;
+        }
+
+        const providers = { 'google.com': 'Google', 'github.com': 'GitHub', 'apple.com': 'Apple', 'password': 'Email' };
+        const pId = user.providerData[0]?.providerId || 'password';
+        $('userProvider').textContent = providers[pId] || pId;
+        
+        $('userUid').textContent = user.uid;
+        $('userVerified').textContent = user.emailVerified ? 'Подтвержден' : 'Не подтвержден';
+        
+        const formatDate = (ts) => ts ? new Date(ts).toLocaleString('ru-RU', {day:'2-digit', month:'short', year:'numeric', hour:'2-digit', minute:'2-digit'}) : '—';
+        $('userCreated').textContent = formatDate(user.metadata?.creationTime);
+        $('userLastLogin').textContent = formatDate(user.metadata?.lastSignInTime);
+
+        $('loginView').hidden = true;
+        $('profileView').hidden = false;
+      } else {
+        $('profileView').hidden = true;
+        $('loginView').hidden = false;
+      }
+    }
+
+    const providers = { 
+      Google: () => new GoogleAuthProvider(), 
+      GitHub: () => new GithubAuthProvider(), 
+      Apple: () => { const p = new OAuthProvider('apple.com'); p.addScope('email'); return p; } 
+    };
+    
+    document.querySelectorAll('.social-btn').forEach(btn => {
+      btn.onclick = async () => {
+        const original = btn.innerHTML;
+        btn.innerHTML = 'Загрузка...';
+        btn.disabled = true;
+        try {
+          await signInWithPopup(auth, providers[btn.dataset.provider]());
+          showToast('Вход выполнен', 'success');
+        } catch (e) {
+          showToast('Ошибка входа', 'error');
+        } finally { btn.innerHTML = original; btn.disabled = false; }
+      };
+    });
+
+    const validate = () => {
+      const email = $('emailInput').value.trim();
+      const pass = $('passwordInput').value;
+      if (!email || pass.length < 6) {
+        showToast('Проверьте данные (пароль от 6 символов)', 'error');
+        return null;
+      }
+      return { email, pass };
+    };
+
+    $('loginBtn').onclick = async (e) => {
+      e.preventDefault();
+      const data = validate();
+      if (!data) return;
+      $('loginBtn').textContent = '...';
+      try {
+        await signInWithEmailAndPassword(auth, data.email, data.pass);
+        showToast('Успешно', 'success');
+        $('emailForm').reset();
+      } catch (e) { showToast('Неверный логин или пароль', 'error'); }
+      finally { $('loginBtn').textContent = 'Войти'; }
+    };
+
+    $('registerBtn').onclick = async (e) => {
+      e.preventDefault();
+      const data = validate();
+      if (!data) return;
+      $('registerBtn').textContent = '...';
+      try {
+        const res = await createUserWithEmailAndPassword(auth, data.email, data.pass);
+        await updateProfile(res.user, { displayName: data.email.split('@')[0] });
+        showToast('Аккаунт создан', 'success');
+        $('emailForm').reset();
+      } catch (e) { showToast('Ошибка (возможно email занят)', 'error'); }
+      finally { $('registerBtn').textContent = 'Создать аккаунт'; }
+    };
+
+    $('resetBtn').onclick = async () => {
+      const email = $('emailInput').value.trim();
+      if(!email) return showToast('Введите email', 'error');
+      try {
+        await sendPasswordResetEmail(auth, email);
+        showToast('Письмо отправлено', 'success');
+      } catch(e) { showToast('Ошибка', 'error'); }
+    };
+
+    $('emailForm').onsubmit = (e) => { e.preventDefault(); $('loginBtn').click(); };
+    $('logoutBtn').onclick = () => { signOut(auth); showToast('Выход выполнен'); };
+
+    onAuthStateChanged(auth, showScreen);
+  </script>
+</body>
+</html>
